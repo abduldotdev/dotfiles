@@ -359,16 +359,30 @@ EOF
     ORIG_XDG_DATA_HOME="$XDG_DATA_HOME" \
     ORIG_XDG_STATE_HOME="$XDG_STATE_HOME" \
     bash -lc '
-            printf "" | gnome-keyring-daemon --unlock --components=secrets >/dev/null 2>&1 ||
-                gnome-keyring-daemon --start --components=secrets >/dev/null 2>&1
+            # AGY_NO_KEYRING=1: no keyring daemon, and agy gets an unreachable D-Bus address so it can reach no
+            # keyring at all (not even the desktop one via the $XDG_RUNTIME_DIR/bus fallback) -> file token storage.
+            if [ "${AGY_NO_KEYRING:-}" = 1 ]; then
+                export DBUS_SESSION_BUS_ADDRESS="unix:path=/nonexistent/agy-no-keyring"
+            else
+                printf "" | gnome-keyring-daemon --unlock --components=secrets >/dev/null 2>&1 ||
+                    gnome-keyring-daemon --start --components=secrets >/dev/null 2>&1
+            fi
             exec "$ORIG_HOME/.local/bin/agy" "$@"
         ' agy-profile "$@"
 }
 
-agy1()  { __agy_profile 1 "$@"; }
-agy1d() { __agy_profile 1 --dangerously-skip-permissions "$@"; }
-agy2()  { __agy_profile 2 "$@"; }
-agy2d() { __agy_profile 2 --dangerously-skip-permissions "$@"; }
+agy1()  { AGY_NO_KEYRING=1 __agy_profile 1 "$@"; }
+agy1d() { AGY_NO_KEYRING=1 __agy_profile 1 --dangerously-skip-permissions "$@"; }
+agy2()  { AGY_NO_KEYRING=1 __agy_profile 2 "$@"; }
+agy2d() { AGY_NO_KEYRING=1 __agy_profile 2 --dangerously-skip-permissions "$@"; }
+agy3()  { AGY_NO_KEYRING=1 __agy_profile 3 "$@"; }
+agy3d() { AGY_NO_KEYRING=1 __agy_profile 3 --dangerously-skip-permissions "$@"; }
+agy4()  { AGY_NO_KEYRING=1 __agy_profile 4 "$@"; }
+agy4d() { AGY_NO_KEYRING=1 __agy_profile 4 --dangerously-skip-permissions "$@"; }
+agy5()  { AGY_NO_KEYRING=1 __agy_profile 5 "$@"; }
+agy5d() { AGY_NO_KEYRING=1 __agy_profile 5 --dangerously-skip-permissions "$@"; }
+agy6()  { AGY_NO_KEYRING=1 __agy_profile 6 "$@"; }
+agy6d() { AGY_NO_KEYRING=1 __agy_profile 6 --dangerously-skip-permissions "$@"; }
 
 # Ghostty integration
 if [[ -n ${GHOSTTY_RESOURCES_DIR-} && -r ${GHOSTTY_RESOURCES_DIR}/shell-integration/zsh/ghostty-integration ]]; then
