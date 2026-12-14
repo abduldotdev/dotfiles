@@ -23,8 +23,9 @@
   },
   "e": {
     "exec": [
-      "nautilus",
-      "--new-window",
+      "uwsm-app",
+      "--",
+      "folio",
       "{cwd}"
     ]
   },

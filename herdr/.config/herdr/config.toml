@@ -78,7 +78,7 @@ agents = ""
 [[keys.command]]
 key = "prefix+e"
 type = "shell"
-command = 'uwsm app -- nautilus --new-window "${HERDR_ACTIVE_PANE_CWD:-.}" >/dev/null 2>&1'
+command = 'setsid -f uwsm-app -- folio "${HERDR_ACTIVE_PANE_CWD:-.}" >/dev/null 2>&1'
 description = "open current directory in file manager"
 
 [[keys.command]]
