@@ -3,6 +3,13 @@
 -- hyprmoncfg owns monitor configuration, so Omarchy's display panel settings stand down.
 omarchy_monitor_panel_settings = false
 
+-- Omarchy's scale keys would write monitors.lua, which this file overrides.
+-- hyprmoncfg saves the new scale to the profile in use instead.
+if type(o) == "table" and type(o.rebind) == "function" then
+  o.rebind("SUPER + SLASH", "Monitor scaling up", "hyprmoncfg scale up")
+  o.rebind("SUPER + ALT + SLASH", "Monitor scaling down", "hyprmoncfg scale down")
+end
+
 hl.monitor({
   output = "desc:ASUSTek COMPUTER INC VG279QL1A 1322131231233",
   mode = "1920x1080@165.00",
@@ -45,6 +52,10 @@ if type(o) == "table" and type(o.workspaces) == "table" and type(o.workspaces.re
   o.workspaces.enabled = false
   o.workspaces.reconcile = function() end
 
+  -- The plan's persistent workspaces. Hyprland keeps one on the monitor its
+  -- rule names and moves it back after a move (#123).
+  local persistent = { ["1"] = true, ["4"] = true, ["5"] = true }
+
   local function action(expression, fn)
     o.bind_expressions[fn] = expression
     return fn
@@ -64,7 +75,20 @@ if type(o) == "table" and type(o.workspaces) == "table" and type(o.workspaces.re
 
   function o.workspaces.move_to_monitor(direction)
     return action("o.workspaces.move_to_monitor(" .. string.format("%q", direction) .. ")", function()
-      hl.dispatch(hl.dsp.workspace.move({ monitor = direction }))
+      -- workspace.move takes a monitor, not a direction. Resolve it first;
+      -- with no monitor that way, Hyprland would report an error on screen.
+      local target = hl.get_monitor(direction)
+      if not target then
+        return
+      end
+      -- Pin a persistent planned workspace to its new monitor first, so it
+      -- stays there. The rule lives until the next reload, which restores
+      -- the plan; the saved profile is unchanged.
+      local workspace = hl.get_active_workspace()
+      if workspace and persistent[tostring(workspace.id)] then
+        hl.workspace_rule({ workspace = tostring(workspace.id), monitor = target.name, persistent = true, default = false })
+      end
+      hl.dispatch(hl.dsp.workspace.move({ monitor = target.name }))
     end)
   end
 
@@ -94,7 +118,10 @@ hl.workspace_rule({ workspace = "4", monitor = "desc:ASUSTek COMPUTER INC VG279Q
 hl.workspace_rule({ workspace = "5", monitor = "desc:Dell Inc. DELL P2219H 9JX4YS2", default = true, persistent = true })
 
 -- Omarchy leaves GDK_SCALE to this file.
-if type(o) == "table" then hl.env("GDK_SCALE", "1") end
+if type(o) == "table" then
+  hl.env("GDK_SCALE", "1")
+  hl.exec_cmd("dbus-update-activation-environment --systemd GDK_SCALE=1")
+end
 
 -- Omarchy's Mirror Display toggle takes effect over the profile while it is on.
 do

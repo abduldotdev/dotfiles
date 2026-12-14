@@ -50,5 +50,8 @@ local wf_path = "/home/abdul/.config/omarchy/plugins/abdul.wispr-flow/hypr/wispr
 local wf_file = io.open(wf_path, "r")
 if wf_file then wf_file:close(); dofile(wf_path) end
 
+-- [corsair-k100] SUPER+comma/period volume binds (omarchy-plugins/corsair-k100; safe to remove)
+do local p = os.getenv("HOME") .. "/.config/hypr/corsair-k100-volume.lua"; local f = io.open(p, "r"); if f then f:close(); dofile(p) end end
+
 -- Added by hyprmoncfg: its generated monitor rules load last, so nothing before this can override the applied layout.
 do local path = os.getenv("HOME") .. "/.config/hypr/hyprmoncfg-monitors.lua"; local file = io.open(path, "r"); if file then file:close(); dofile(path) end end
