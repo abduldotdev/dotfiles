@@ -332,6 +332,13 @@ __agy_profile() {
     "$profile_dir/.gemini/antigravity-cli/log" \
     "$profile_dir/.gemini/antigravity-cli/updater"
 
+  # herdr-core agent resume: record this profile's sessions (hc-resume-record).
+  [[ -e $profile_dir/.gemini/config/hooks.json ]] || {
+    mkdir -p "$profile_dir/.gemini/config"
+    print -r -- '{"hc-resume":{"SessionStart":[{"type":"command","command":"'"$HOME"'/.config/herdr-app/resume/hc-resume-record agy","timeout":10}]}}' \
+      > "$profile_dir/.gemini/config/hooks.json"
+  }
+
   cat << 'EOF' > "$profile_dir/bin/xdg-open"
 #!/bin/bash
 exec env \
@@ -450,7 +457,7 @@ if [[ -n ${HC_TERMINAL_ID-} && -r /proc/$PPID/comm && "$(</proc/$PPID/comm)" == 
 
   __hcr_preexec() {
     local -a words=(${(z)1})
-    if [[ $words[1] =~ '^((cld|cdx)[0-9]*[hd]?|claude[0-9]*|codex[0-9]*|omp)$' ]]; then
+    if [[ $words[1] =~ '^((cld|cdx)[0-9]*[hd]?|agy[0-9]*d?|claude[0-9]*|codex[0-9]*|omp)$' ]]; then
       export HC_AGENT_PROFILE=$words[1]
     fi
   }
