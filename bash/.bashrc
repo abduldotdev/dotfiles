@@ -2,17 +2,25 @@
 [[ $- != *i* ]] && return
 
 # All the default Omarchy aliases and functions
-source ~/.local/share/omarchy/default/bash/envs
-source ~/.local/share/omarchy/default/bash/shell
-source ~/.local/share/omarchy/default/bash/aliases
-source ~/.local/share/omarchy/default/bash/functions
-[[ $- == *i* ]] && bind -f ~/.local/share/omarchy/default/bash/inputrc
+# Omarchy lives in the home folder on older installs and in /usr/share on newer ones.
+if [[ -z ${OMARCHY_PATH-} ]]; then
+  if [[ -d ~/.local/share/omarchy/default ]]; then
+    export OMARCHY_PATH=~/.local/share/omarchy
+  else
+    export OMARCHY_PATH=/usr/share/omarchy
+  fi
+fi
+source "$OMARCHY_PATH"/default/bash/envs
+source "$OMARCHY_PATH"/default/bash/shell
+source "$OMARCHY_PATH"/default/bash/aliases
+source "$OMARCHY_PATH"/default/bash/functions
+[[ $- == *i* ]] && bind -f "$OMARCHY_PATH"/default/bash/inputrc
 
 # Bash inline autosuggestions and enhanced line editing
 [[ -r /usr/share/blesh/ble.sh ]] && source -- /usr/share/blesh/ble.sh --noattach
 [[ ${BLE_VERSION-} ]] && bleopt prompt_command_changes_layout=1
 
-source ~/.local/share/omarchy/default/bash/init
+source "$OMARCHY_PATH"/default/bash/init
 
 # ── User config ──────────────────────────────────────────────────────────────
 
@@ -23,10 +31,14 @@ alias oc="opencode"
 
 # Claude aliases
 alias cld="claude --dangerously-skip-permissions"
-alias claude1="CLAUDE_CONFIG_DIR=~/.claude-profile-1 claude"
+alias claude1="[[ -x ~/.agents/link-claude-profiles.sh ]] && ~/.agents/link-claude-profiles.sh; CLAUDE_CONFIG_DIR=~/.claude-profile-1 claude"
 alias cld1="claude1 --dangerously-skip-permissions"
-alias claude2="CLAUDE_CONFIG_DIR=~/.claude-profile-2 claude"
+alias claude2="[[ -x ~/.agents/link-claude-profiles.sh ]] && ~/.agents/link-claude-profiles.sh; CLAUDE_CONFIG_DIR=~/.claude-profile-2 claude"
 alias cld2="claude2 --dangerously-skip-permissions"
+alias claude3="[[ -x ~/.agents/link-claude-profiles.sh ]] && ~/.agents/link-claude-profiles.sh; CLAUDE_CONFIG_DIR=~/.claude-profile-3 claude"
+alias cld3="claude3 --dangerously-skip-permissions"
+alias claude4="[[ -x ~/.agents/link-claude-profiles.sh ]] && ~/.agents/link-claude-profiles.sh; CLAUDE_CONFIG_DIR=~/.claude-profile-4 claude"
+alias cld4="claude4 --dangerously-skip-permissions"
 
 # Codex aliases
 alias cdx="codex --yolo"
@@ -244,16 +256,30 @@ EOF
         ORIG_XDG_DATA_HOME="$XDG_DATA_HOME" \
         ORIG_XDG_STATE_HOME="$XDG_STATE_HOME" \
         bash -lc '
-            printf "" | gnome-keyring-daemon --unlock --components=secrets >/dev/null 2>&1 ||
-                gnome-keyring-daemon --start --components=secrets >/dev/null 2>&1
+            # AGY_NO_KEYRING=1: no keyring daemon, and agy gets an unreachable D-Bus address so it can reach no
+            # keyring at all (not even the desktop one via the $XDG_RUNTIME_DIR/bus fallback) -> file token storage.
+            if [ "${AGY_NO_KEYRING:-}" = 1 ]; then
+                export DBUS_SESSION_BUS_ADDRESS="unix:path=/nonexistent/agy-no-keyring"
+            else
+                printf "" | gnome-keyring-daemon --unlock --components=secrets >/dev/null 2>&1 ||
+                    gnome-keyring-daemon --start --components=secrets >/dev/null 2>&1
+            fi
             exec "$ORIG_HOME/.local/bin/agy" "$@"
-        ' agy-profile "$@"
+' agy-profile "$@"
 }
 
-agy1()  { __agy_profile 1 "$@"; }
-agy1d() { __agy_profile 1 --dangerously-skip-permissions "$@"; }
-agy2()  { __agy_profile 2 "$@"; }
-agy2d() { __agy_profile 2 --dangerously-skip-permissions "$@"; }
+agy1()  { AGY_NO_KEYRING=1 __agy_profile 1 "$@"; }
+agy1d() { AGY_NO_KEYRING=1 __agy_profile 1 --dangerously-skip-permissions "$@"; }
+agy2()  { AGY_NO_KEYRING=1 __agy_profile 2 "$@"; }
+agy2d() { AGY_NO_KEYRING=1 __agy_profile 2 --dangerously-skip-permissions "$@"; }
+agy3()  { AGY_NO_KEYRING=1 __agy_profile 3 "$@"; }
+agy3d() { AGY_NO_KEYRING=1 __agy_profile 3 --dangerously-skip-permissions "$@"; }
+agy4()  { AGY_NO_KEYRING=1 __agy_profile 4 "$@"; }
+agy4d() { AGY_NO_KEYRING=1 __agy_profile 4 --dangerously-skip-permissions "$@"; }
+agy5()  { AGY_NO_KEYRING=1 __agy_profile 5 "$@"; }
+agy5d() { AGY_NO_KEYRING=1 __agy_profile 5 --dangerously-skip-permissions "$@"; }
+agy6()  { AGY_NO_KEYRING=1 __agy_profile 6 "$@"; }
+agy6d() { AGY_NO_KEYRING=1 __agy_profile 6 --dangerously-skip-permissions "$@"; }
 
 # Ghostty integration is loaded manually so its prompt hooks exist before
 # ble.sh attaches and renders the first interactive prompt.
@@ -264,5 +290,5 @@ fi
 # ── ble.sh attach (must be last) ──────────────────────────────────────────────
 [[ ${BLE_VERSION-} ]] && ble-attach
 
-. "$HOME/.atuin/bin/env"
+[[ -r $HOME/.atuin/bin/env ]] && . "$HOME/.atuin/bin/env"
 eval "$(atuin init bash)"
