@@ -32,8 +32,16 @@ bindkey '^H' backward-delete-char
 bindkey '^[[3~' delete-char
 
 # All the default Omarchy aliases and functions that are zsh-compatible.
-source ~/.local/share/omarchy/default/bash/envs
-source ~/.local/share/omarchy/default/bash/aliases
+# Omarchy lives in the home folder on older installs and in /usr/share on newer ones.
+if [[ -z ${OMARCHY_PATH-} ]]; then
+  if [[ -d ~/.local/share/omarchy/default ]]; then
+    export OMARCHY_PATH=~/.local/share/omarchy
+  else
+    export OMARCHY_PATH=/usr/share/omarchy
+  fi
+fi
+source "$OMARCHY_PATH"/default/bash/envs
+source "$OMARCHY_PATH"/default/bash/aliases
 for f in "$OMARCHY_PATH"/default/bash/fns/*(.N); do
   source "$f"
 done
@@ -110,12 +118,16 @@ alias oc="opencode"
 
 # Claude aliases
 alias cld="claude --dangerously-skip-permissions"
-alias claude1="~/.agents/link-claude-profiles.sh; CLAUDE_CONFIG_DIR=~/.claude-profile-1 claude"
+alias claude1="[[ -x ~/.agents/link-claude-profiles.sh ]] && ~/.agents/link-claude-profiles.sh; CLAUDE_CONFIG_DIR=~/.claude-profile-1 claude"
 alias cld1="claude1 --dangerously-skip-permissions"
 alias cldh='claude --dangerously-skip-permissions --model haiku --effort high'
 alias cld1h='claude1 --dangerously-skip-permissions --model haiku --effort high'
-alias claude2="~/.agents/link-claude-profiles.sh; CLAUDE_CONFIG_DIR=~/.claude-profile-2 claude"
+alias claude2="[[ -x ~/.agents/link-claude-profiles.sh ]] && ~/.agents/link-claude-profiles.sh; CLAUDE_CONFIG_DIR=~/.claude-profile-2 claude"
 alias cld2="claude2 --dangerously-skip-permissions"
+alias claude3="[[ -x ~/.agents/link-claude-profiles.sh ]] && ~/.agents/link-claude-profiles.sh; CLAUDE_CONFIG_DIR=~/.claude-profile-3 claude"
+alias cld3="claude3 --dangerously-skip-permissions"
+alias claude4="[[ -x ~/.agents/link-claude-profiles.sh ]] && ~/.agents/link-claude-profiles.sh; CLAUDE_CONFIG_DIR=~/.claude-profile-4 claude"
+alias cld4="claude4 --dangerously-skip-permissions"
 
 # Codex aliases
 alias cdx="codex --yolo"
@@ -417,7 +429,7 @@ autoload -Uz compinit && compinit -C
 # Added by Antigravity CLI installer
 export PATH="/home/abdul/.local/bin:$PATH"
 
-. "$HOME/.atuin/bin/env"
+[[ -r $HOME/.atuin/bin/env ]] && . "$HOME/.atuin/bin/env"
 
 eval "$(atuin init zsh --disable-up-arrow)"
 
