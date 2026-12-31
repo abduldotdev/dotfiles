@@ -237,3 +237,6 @@ rows = [
 [terminal]
 # Use zsh for new panes without changing the system login shell.
 default_shell = "/usr/bin/zsh"
+
+[update]
+version_check = false

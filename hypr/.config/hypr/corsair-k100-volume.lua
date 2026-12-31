@@ -1,0 +1,1 @@
+/home/abdul/Documents/projects/omarchy-plugins/corsair-k100/hypr/volume-keys.lua
