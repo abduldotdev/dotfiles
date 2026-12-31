@@ -12,6 +12,8 @@ Usage:
   hc-resume-record claude          (hook JSON on stdin: session_id, cwd)
   hc-resume-record codex           (hook JSON on stdin: session_id, cwd)
   hc-resume-record omp <session>   (omp extension; session file path)
+  hc-resume-record agy             (SessionStart hook JSON on stdin:
+                                    conversationId, cwd; prints {} back)
 
 Needs, from the terminal's root zsh: HC_TERMINAL_ID, HC_SHELL_PID and
 HC_AGENT_PROFILE (exported by preexec for the agent command typed).
@@ -23,12 +25,25 @@ import shlex
 import sys
 import time
 
-STATE = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "hc-resume")
+def state_dir():
+    """The root shell's state dir. agy profiles (agy1d...) run with HOME and
+    XDG_STATE_HOME pointed into ~/.agy-profile-N and keep the originals in
+    ORIG_*; the record must land where the terminal's zsh looks for it."""
+    env = os.environ
+    if env.get("ORIG_HOME"):
+        base = env.get("ORIG_XDG_STATE_HOME") or os.path.join(env["ORIG_HOME"], ".local/state")
+    else:
+        base = env.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state")
+    return os.path.join(base, "hc-resume")
+
+
+STATE = state_dir()
 SHELLS = {"sh", "bash", "dash", "zsh", "fish"}
 FAMILY = {
     "claude": re.compile(r"^(cld|claude)[0-9]*[hd]?$"),
     "codex": re.compile(r"^(cdx|codex)[0-9]*[hd]?$"),
     "omp": re.compile(r"^omp[0-9]*$"),
+    "agy": re.compile(r"^agy[0-9]*d?$"),
 }
 
 
@@ -105,7 +120,7 @@ def main():
             data = json.load(sys.stdin)
         except ValueError:
             return
-        session = str(data.get("session_id") or "")
+        session = str(data.get("session_id") or data.get("conversationId") or "")
         cwd = str(data.get("cwd") or os.getcwd())
     if not session:
         return
@@ -142,3 +157,5 @@ if __name__ == "__main__":
         main()
     except Exception:
         pass  # never get in the agent's way
+    if len(sys.argv) > 1 and sys.argv[1] == "agy":
+        print("{}")  # agy parses hook stdout as JSON

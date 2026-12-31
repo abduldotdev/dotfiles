@@ -1,26 +1,11 @@
 # If not running interactively, don't do anything.
 [[ -o interactive ]] || return
 
-# Powerlevel10k instant prompt (disabled in favor of Starship)
-# if [[ -r "${XDG_CACHE_HOME:-$HOME/.cache}/p10k-instant-prompt-${(%):-%n}.zsh" ]]; then
-#   source "${XDG_CACHE_HOME:-$HOME/.cache}/p10k-instant-prompt-${(%):-%n}.zsh"
-# fi
-
 # Keep the system login shell as bash, but let tools started from zsh know the
 # active interactive shell is zsh.
 export SHELL=/usr/bin/zsh
 export EDITOR=nvim
 export VISUAL=nvim
-
-# Herdr's persistent server may outlive the graphical session that started it.
-# Restore the compositor socket for agents launched in new Herdr panes.
-if [[ ${HERDR_ENV-} == 1 && -z ${WAYLAND_DISPLAY-} ]]; then
-  herdr_display=$(systemctl --user show-environment | sed -n 's/^WAYLAND_DISPLAY=//p')
-  if [[ -n $herdr_display && -S ${XDG_RUNTIME_DIR:-/run/user/$UID}/$herdr_display ]]; then
-    export WAYLAND_DISPLAY=$herdr_display XDG_SESSION_TYPE=wayland
-  fi
-  unset herdr_display
-fi
 
 # History
 HISTFILE=~/.histfile
@@ -38,6 +23,16 @@ zstyle ':completion:*' menu select
 zstyle ':completion:*' matcher-list 'm:{a-z}={A-Z}'
 [[ -n ${LS_COLORS-} ]] && zstyle ':completion:*' list-colors "${(s.:.)LS_COLORS}"
 
+# Herdr's persistent server may outlive the graphical session that started it.
+# Restore the compositor socket for agents launched in new Herdr panes.
+if [[ ${HERDR_ENV-} == 1 && -z ${WAYLAND_DISPLAY-} ]]; then
+  herdr_display=$(systemctl --user show-environment | sed -n 's/^WAYLAND_DISPLAY=//p')
+  if [[ -n $herdr_display && -S ${XDG_RUNTIME_DIR:-/run/user/$UID}/$herdr_display ]]; then
+    export WAYLAND_DISPLAY=$herdr_display XDG_SESSION_TYPE=wayland
+  fi
+  unset herdr_display
+fi
+
 # Match normal Bash-style editing even when EDITOR is nvim.
 bindkey -e
 bindkey '^?' backward-delete-char
@@ -47,8 +42,16 @@ bindkey '^H' backward-delete-char
 bindkey '^[[3~' delete-char
 
 # All the default Omarchy aliases and functions that are zsh-compatible.
-source ~/.local/share/omarchy/default/bash/envs
-source ~/.local/share/omarchy/default/bash/aliases
+# Omarchy lives in the home folder on older installs and in /usr/share on newer ones.
+if [[ -z ${OMARCHY_PATH-} ]]; then
+  if [[ -d ~/.local/share/omarchy/default ]]; then
+    export OMARCHY_PATH=~/.local/share/omarchy
+  else
+    export OMARCHY_PATH=/usr/share/omarchy
+  fi
+fi
+source "$OMARCHY_PATH"/default/bash/envs
+source "$OMARCHY_PATH"/default/bash/aliases
 for f in "$OMARCHY_PATH"/default/bash/fns/*(.N); do
   source "$f"
 done
@@ -131,6 +134,10 @@ alias cldh='claude --dangerously-skip-permissions --model haiku --effort high'
 alias cld1h='claude1 --dangerously-skip-permissions --model haiku --effort high'
 alias claude2="[[ -x ~/.agents/link-claude-profiles.sh ]] && ~/.agents/link-claude-profiles.sh; CLAUDE_CONFIG_DIR=~/.claude-profile-2 claude"
 alias cld2="claude2 --dangerously-skip-permissions"
+alias claude3="[[ -x ~/.agents/link-claude-profiles.sh ]] && ~/.agents/link-claude-profiles.sh; CLAUDE_CONFIG_DIR=~/.claude-profile-3 claude"
+alias cld3="claude3 --dangerously-skip-permissions"
+alias claude4="[[ -x ~/.agents/link-claude-profiles.sh ]] && ~/.agents/link-claude-profiles.sh; CLAUDE_CONFIG_DIR=~/.claude-profile-4 claude"
+alias cld4="claude4 --dangerously-skip-permissions"
 
 # Codex aliases
 alias cdx="codex --yolo"
@@ -183,12 +190,6 @@ fi
 if [[ ${TERM:-} != "dumb" ]] && command -v starship >/dev/null 2>&1; then
   eval "$(starship init zsh)"
 fi
-
-# Powerlevel10k prompt (disabled in favor of Starship)
-# if [[ ${TERM:-} != "dumb" && -r ~/.local/share/powerlevel10k/powerlevel10k.zsh-theme ]]; then
-#   source ~/.local/share/powerlevel10k/powerlevel10k.zsh-theme
-#   [[ -r ~/.p10k.zsh ]] && source ~/.p10k.zsh
-# fi
 
 # try
 if command -v try >/dev/null 2>&1; then
@@ -353,6 +354,13 @@ __agy_profile() {
     "$profile_dir/.gemini/antigravity-cli/log" \
     "$profile_dir/.gemini/antigravity-cli/updater"
 
+  # herdr-core agent resume: record this profile's sessions (hc-resume-record).
+  [[ -e $profile_dir/.gemini/config/hooks.json ]] || {
+    mkdir -p "$profile_dir/.gemini/config"
+    print -r -- '{"hc-resume":{"SessionStart":[{"type":"command","command":"'"$HOME"'/.config/herdr-app/resume/hc-resume-record agy","timeout":10}]}}' \
+      > "$profile_dir/.gemini/config/hooks.json"
+  }
+
   cat << 'EOF' > "$profile_dir/bin/xdg-open"
 #!/bin/bash
 exec env \
@@ -380,21 +388,36 @@ EOF
     ORIG_XDG_DATA_HOME="$XDG_DATA_HOME" \
     ORIG_XDG_STATE_HOME="$XDG_STATE_HOME" \
     bash -lc '
-            printf "" | gnome-keyring-daemon --unlock --components=secrets >/dev/null 2>&1 ||
-                gnome-keyring-daemon --start --components=secrets >/dev/null 2>&1
+            # AGY_NO_KEYRING=1: no keyring daemon, and agy gets an unreachable D-Bus address so it can reach no
+            # keyring at all (not even the desktop one via the $XDG_RUNTIME_DIR/bus fallback) -> file token storage.
+            if [ "${AGY_NO_KEYRING:-}" = 1 ]; then
+                export DBUS_SESSION_BUS_ADDRESS="unix:path=/nonexistent/agy-no-keyring"
+            else
+                printf "" | gnome-keyring-daemon --unlock --components=secrets >/dev/null 2>&1 ||
+                    gnome-keyring-daemon --start --components=secrets >/dev/null 2>&1
+            fi
             exec "$ORIG_HOME/.local/bin/agy" "$@"
         ' agy-profile "$@"
 }
 
-agy1()  { __agy_profile 1 "$@"; }
-agy1d() { __agy_profile 1 --dangerously-skip-permissions "$@"; }
-agy2()  { __agy_profile 2 "$@"; }
-agy2d() { __agy_profile 2 --dangerously-skip-permissions "$@"; }
+agy1()  { AGY_NO_KEYRING=1 __agy_profile 1 "$@"; }
+agy1d() { AGY_NO_KEYRING=1 __agy_profile 1 --dangerously-skip-permissions "$@"; }
+agy2()  { AGY_NO_KEYRING=1 __agy_profile 2 "$@"; }
+agy2d() { AGY_NO_KEYRING=1 __agy_profile 2 --dangerously-skip-permissions "$@"; }
+agy3()  { AGY_NO_KEYRING=1 __agy_profile 3 "$@"; }
+agy3d() { AGY_NO_KEYRING=1 __agy_profile 3 --dangerously-skip-permissions "$@"; }
+agy4()  { AGY_NO_KEYRING=1 __agy_profile 4 "$@"; }
+agy4d() { AGY_NO_KEYRING=1 __agy_profile 4 --dangerously-skip-permissions "$@"; }
+agy5()  { AGY_NO_KEYRING=1 __agy_profile 5 "$@"; }
+agy5d() { AGY_NO_KEYRING=1 __agy_profile 5 --dangerously-skip-permissions "$@"; }
+agy6()  { AGY_NO_KEYRING=1 __agy_profile 6 "$@"; }
+agy6d() { AGY_NO_KEYRING=1 __agy_profile 6 --dangerously-skip-permissions "$@"; }
 
-# Ghostty integration (only directly inside Ghostty; elsewhere, e.g. herdr,
-# it garbles the Powerlevel10k prompt).
-if [[ -z ${HERDR_ENV-} && -n ${GHOSTTY_RESOURCES_DIR-} && -r ${GHOSTTY_RESOURCES_DIR}/shell-integration/zsh/ghostty-integration ]]; then
+# Ghostty integration
+if [[ -n ${GHOSTTY_RESOURCES_DIR-} && -r ${GHOSTTY_RESOURCES_DIR}/shell-integration/zsh/ghostty-integration ]]; then
   source "${GHOSTTY_RESOURCES_DIR}/shell-integration/zsh/ghostty-integration"
+elif [[ -r /usr/share/ghostty/shell-integration/zsh/ghostty-integration ]]; then
+  source /usr/share/ghostty/shell-integration/zsh/ghostty-integration
 fi
 
 # zsh-syntax-highlighting should be loaded last so it can wrap final widgets.
@@ -404,6 +427,7 @@ fi
 
 # bun completions
 [ -s "/home/abdul/.bun/_bun" ] && source "/home/abdul/.bun/_bun"
+
 
 # >>> grok installer >>>
 export PATH="$HOME/.grok/bin:$PATH"
@@ -415,7 +439,7 @@ autoload -Uz compinit && compinit -C
 # Added by Antigravity CLI installer
 export PATH="/home/abdul/.local/bin:$PATH"
 
-. "$HOME/.atuin/bin/env"
+[[ -r $HOME/.atuin/bin/env ]] && . "$HOME/.atuin/bin/env"
 
 eval "$(atuin init zsh --disable-up-arrow)"
 
@@ -439,4 +463,61 @@ if [[ -n ${HC_TERMINAL_ID-} ]] && (( $+commands[hc] )); then
   autoload -Uz add-zsh-hook
   add-zsh-hook preexec __herdr_profile_preexec
   add-zsh-hook precmd __herdr_profile_precmd
+fi
+
+# herdr-core agent resume: herdr-core gives a lost terminal (reboot, core
+# restart) a plain shell at the same address. The agents' session-start hooks
+# (~/.config/herdr-app/resume/hc-resume-record) record the profile alias and
+# session per terminal; this relaunches it, in the same profile, when the
+# terminal's root shell comes back. An agent that exits normally clears its
+# record at the next prompt, so only agents cut off by the loss come back.
+if [[ -n ${HC_TERMINAL_ID-} && -r /proc/$PPID/comm && "$(</proc/$PPID/comm)" == herdr-core ]]; then
+  export HC_SHELL_PID=$$
+  typeset -g __hcr_file=${XDG_STATE_HOME:-$HOME/.local/state}/hc-resume/$HC_TERMINAL_ID.zsh
+  typeset -g __hcr_boot="$(</proc/sys/kernel/random/boot_id)"
+  typeset -g __hcr_pending=
+
+  __hcr_preexec() {
+    local -a words=(${(z)1})
+    if [[ $words[1] =~ '^((cld|cdx)[0-9]*[hd]?|agy[0-9]*d?|claude[0-9]*|codex[0-9]*|omp)$' ]]; then
+      export HC_AGENT_PROFILE=$words[1]
+    fi
+  }
+  __hcr_precmd() {
+    unset HC_AGENT_PROFILE
+    [[ -z $__hcr_pending && -f $__hcr_file ]] || return 0
+    local hcr_boot hcr_shell hcr_agent hcr_profile hcr_session hcr_cwd hcr_cmd
+    source $__hcr_file
+    # Ours and back at a prompt: the agent ended on its own.
+    [[ $hcr_shell == $$ && $hcr_boot == $__hcr_boot ]] && rm -f -- $__hcr_file
+  }
+  __hcr_line_init() {
+    [[ -n $__hcr_pending ]] || return 0
+    BUFFER=$__hcr_pending
+    __hcr_pending=
+    zle accept-line
+  }
+
+  if [[ -f $__hcr_file ]]; then
+    () {
+      local hcr_boot hcr_shell hcr_agent hcr_profile hcr_session hcr_cwd hcr_cmd
+      source $__hcr_file
+      [[ -n $hcr_cmd && ( $hcr_shell != $$ || $hcr_boot != $__hcr_boot ) ]] || return 0
+      [[ -d $hcr_cwd ]] && builtin cd -q -- $hcr_cwd
+      # Claim the record for this shell, so a resume that fails and exits is
+      # cleared at the next prompt instead of retried on every restart.
+      hcr_shell=$$ hcr_boot=$__hcr_boot
+      local k
+      for k in hcr_boot hcr_shell hcr_agent hcr_profile hcr_session hcr_cwd hcr_cmd; do
+        print -r -- "$k=${(q)${(P)k}}"
+      done >| $__hcr_file
+      __hcr_pending=$hcr_cmd
+      print -P "%F{8}↻ resuming $hcr_profile session $hcr_session%f"
+    }
+  fi
+
+  autoload -Uz add-zsh-hook add-zle-hook-widget
+  add-zsh-hook preexec __hcr_preexec
+  add-zsh-hook precmd __hcr_precmd
+  add-zle-hook-widget line-init __hcr_line_init
 fi
